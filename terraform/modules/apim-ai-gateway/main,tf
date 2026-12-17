@@ -11,7 +11,7 @@ resource "azurerm_api_management" "ai_gateway" {
   publisher_name       = "Enterprise AI Platform Team"
   publisher_email      = "ai-platform@enterprise.local"
   sku_name             = "StandardV2_1"
-  virtual_network_type = "External"
+  virtual_network_type = "Internal"
 
   virtual_network_configuration {
     subnet_id = var.apim_subnet_id
