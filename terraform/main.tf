@@ -37,6 +37,17 @@ module "network" {
   vnet_address_space  = var.vnet_address_space
 }
 
+module "appgw_waf" {
+  source                   = "./modules/appgw-waf"
+  resource_group_name      = azurerm_resource_group.ai_lz.name
+  location                 = azurerm_resource_group.ai_lz.location
+  appgw_subnet_id          = module.network.appgw_subnet_id
+  apim_private_ip          = module.apim_gateway.private_ip_address
+  ssl_certificate_data     = var.ssl_certificate_data
+  ssl_certificate_password = var.ssl_certificate_password
+}
+
+
 module "ai_foundry" {
   source               = "./modules/ai-foundry-state"
   resource_group_name  = azurerm_resource_group.ai_lz.name
