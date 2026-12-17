@@ -1,0 +1,61 @@
+variable "resource_group_name" { type = string }
+variable "location" { type = string }
+variable "apim_subnet_id" { type = string }
+variable "primary_aoai_endpoint" { type = string }
+variable "secondary_aoai_region" { type = string }
+
+resource "azurerm_api_management" "ai_gateway" {
+  name                 = "apim-ai-gateway-prod"
+  location             = var.location
+  resource_group_name  = var.resource_group_name
+  publisher_name       = "Enterprise AI Platform Team"
+  publisher_email      = "ai-platform@enterprise.local"
+  sku_name             = "StandardV2_1"
+  virtual_network_type = "External"
+
+  virtual_network_configuration {
+    subnet_id = var.apim_subnet_id
+  }
+
+  identity { type = "SystemAssigned" }
+}
+
+resource "azurerm_api_management_backend" "primary_ptu" {
+  name                = "aoai-primary-ptu"
+  resource_group_name = var.resource_group_name
+  api_management_name = azurerm_api_management.ai_gateway.name
+  protocol            = "http"
+  url                 = "${var.primary_aoai_endpoint}openai"
+
+  circuit_breaker_rule {
+    name = "ptu-429-breaker"
+    failure_condition {
+      count    = 1
+      error_reasons = ["Server errors"]
+      interval = "PT10S"
+      status_code_range {
+        min = 429
+        max = 503
+      }
+    }
+    trip_duration = "PT15S"
+    accept_retry_after = true
+  }
+}
+
+resource "azurerm_api_management_api" "openai_api" {
+  name                = "azure-openai-gateway"
+  resource_group_name = var.resource_group_name
+  api_management_name = azurerm_api_management.ai_gateway.name
+  revision            = "1"
+  display_name        = "Enterprise Azure OpenAI Gateway"
+  path                = "openai"
+  protocols           = ["https"]
+}
+
+resource "azurerm_api_management_api_policy" "genai_policy" {
+  api_name            = azurerm_api_management_api.openai_api.name
+  api_management_name = azurerm_api_management.ai_gateway.name
+  resource_group_name = var.resource_group_name
+  xml_content         = file("${path.root}/../policies/apim-ptu-failover-policy.xml")
+}
