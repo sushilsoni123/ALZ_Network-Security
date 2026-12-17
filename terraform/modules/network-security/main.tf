@@ -98,6 +98,18 @@ resource "azurerm_subnet_route_table_association" "aks_udr" {
   route_table_id = azurerm_route_table.egress_lock.id
 }
 
+resource "azurerm_subnet" "appgw" {
+  name                 = "snet-appgw-waf"
+  resource_group_name  = var.resource_group_name
+  virtual_network_name = azurerm_virtual_network.ai_spoke.name
+  address_prefixes     = ["10.100.9.0/24"]
+}
+
+output "appgw_subnet_id" {
+  value = azurerm_subnet.appgw.id
+}
+
+
 output "pe_subnet_id" { value = azurerm_subnet.private_endpoints.id }
 output "foundry_agent_subnet_id" { value = azurerm_subnet.foundry_agents.id }
 output "apim_subnet_id" { value = azurerm_subnet.apim.id }
