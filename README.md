@@ -61,12 +61,28 @@ Key Infrastructure & Security Controls
 
 Repository Structure
 
-• terraform/modules/governance-policy — Management Group & Azure Policy guardrails
-• terraform/modules/network-security — Hub-Spoke VNets, Private DNS Zones, Firewall UDRs
-• terraform/modules/ai-foundry-state — VNet-injected AI Foundry + BYO Cosmos DB, Storage & Search
-• terraform/modules/apim-ai-gateway — APIM AI Gateway, Redis cache, Content Safety & Private Link
-• terraform/modules/aks-mcp-runtime — Hardened AKS (GPU + KEDA), Workload ID & OpenTelemetry
-• policies/apim-ptu-failover-policy.xml — APIM XML policy for 429 spillover, TPM limits & SSE
-• runtime-hooks/ — Lightweight Python FastMCP server + OpenTelemetry instrumentation
+ALZ_Network-Security/
+├── README.md
+├── .azuredevops/
+│   └── pipelines/
+│       └── deploy-ai-landing-zone.yml
+├── terraform/
+│   ├── main.tf
+│   ├── variables.tf
+│   ├── outputs.tf
+│   └── modules/
+│       ├── governance-policy/        # Management groups & Azure Policy guardrails
+│       ├── network-security/         # Hub-Spoke VNets, /24 Foundry subnet, AppGW subnet, Private DNS, Firewall UDRs
+│       ├── appgw-waf/                # Application Gateway WAF_v2 (OWASP 3.2) + unbuffered SSE settings
+│       ├── apim-ai-gateway/          # Internal VNet APIM, PTU->PayGo 429 spillover, Content Safety, Entra OBO
+│       ├── ai-foundry-state/         # VNet-injected AI Foundry + BYO Cosmos DB, Storage, AI Search, Key Vault
+│       └── aks-mcp-runtime/          # Hardened AKS (GPU + KEDA), Workload Identity & OTel Collector
+├── policies/
+│   └── apim-ptu-failover-policy.xml  # APIM XML policy for 429 Retry-After, TPM limits & SSE streaming
+└── runtime-hooks/
+    ├── mcp_gateway_server.py         # Minimal Python FastMCP server with OpenTelemetry tracing
+    ├── requirements.txt
+    └── Dockerfile                    # Hardened non-root slim container image
+
 
 
