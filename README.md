@@ -7,10 +7,15 @@ Architecture Overview
 [Enterprise Users / Agents]
         │
         ▼ (HTTPS / SSE Unbuffered)
-[Azure Front Door Premium + WAF]
+[Azure Front Door Premium + WAF]  (Optional Global Anycast Edge)
         │ (Private Link Origin)
         ▼
-[Azure API Management (APIM AI Gateway)]
+[Azure Application Gateway (WAF_v2 - OWASP 3.2 Prevention)]
+  ├── TLS Termination & DDoS Protection (snet-appgw-waf)
+  └── Unbuffered Request/Response Streaming (180s Timeout for Long Agent Loops)
+        │ (Private VNet Traffic -> Internal APIM IP)
+        ▼
+[Azure API Management (Internal VNet Mode - snet-apim-gateway)]
   ├── Entra ID JWT & On-Behalf-Of (OBO) Token Validation
   ├── Azure AI Content Safety (Prompt Shields & PII Filter)
   ├── Semantic Cache (Azure Managed Redis) & Per-Team TPM Quotas
@@ -33,26 +38,28 @@ Architecture Overview
 
 Key Infrastructure & Security Controls
 
-1. Zero-Trust Network & Split-Horizon DNS (terraform/modules/network-security):
+1. Zero-Trust Edge Ingress & Unbuffered SSE (terraform/modules/appgw-waf):
+	• Azure Application Gateway (WAF_v2) enforces OWASP 3.2 rules in Prevention mode in front of Internal-mode APIM, keeping APIM completely off the public internet.
+	• Global request/response buffering is explicitly disabled (request_buffering_enabled = false, response_buffering_enabled = false) with a 180s backend timeout so Server-Sent Events (SSE) token streaming and long agentic reasoning steps never hit 502/504 timeouts.
+2. Private Network & Split-Horizon DNS (terraform/modules/network-security):
 	• Public network access disabled (public_network_access_enabled = false) across AI Foundry, OpenAI, AI Search, Cosmos DB, Storage, and Key Vault.
 	• Dedicated /24 subnet delegated to Microsoft.App/environments for Azure AI Foundry Agent VNet Injection to prevent IP exhaustion during concurrent agent scaling.
 	• Outbound egress from AKS and agent subnets forced via User-Defined Routes (UDRs) through Azure Firewall with strict FQDN allowlists.
-2. Bring-Your-Own (BYO) Enterprise State & ZDR (terraform/modules/ai-foundry-state):
+3. Bring-Your-Own (BYO) Enterprise State & ZDR (terraform/modules/ai-foundry-state):
 	• Configures Foundry Capability Hosts backed by customer-owned Cosmos DB, Storage, and AI Search over Private Endpoints so zero conversation state leaves the customer tenant.
 	• Enforces Customer-Managed Keys (CMK) and Zero Data Retention (ZDR) compliance policies.
-3. PTU Capacity Resilience & Gateway Guardrails (policies/apim-ptu-failover-policy.xml):
+4. PTU Capacity Resilience & Gateway Guardrails (policies/apim-ptu-failover-policy.xml):
 	• Priority-based APIM backend pools route baseline traffic to Data Zone PTUs and automatically spill overflow traffic to Pay-As-You-Go in a secondary region upon HTTP 429 (Retry-After aware).
-	• Disables response buffering (buffer-response="false") for low-latency Server-Sent Events (SSE) token streaming.
 	• Enforces inline Azure AI Content Safety (Prompt Shields) and per-team Token-Per-Minute (TPM) chargeback logging.
-4. MCP Identity Propagation & Runtime Hardening (terraform/modules/aks-mcp-runtime):
+5. MCP Identity Propagation & Runtime Hardening (terraform/modules/aks-mcp-runtime):
 	• Eliminates static API keys using Microsoft Entra ID Managed Identities, AKS Workload Identity, and OAuth On-Behalf-Of (OBO) token exchange so MCP tool invocations execute strictly under the calling user's RBAC permissions.
 	• Isolates untrusted agent-generated code inside Azure Container Apps Dynamic Sessions (Hyper-V sandboxes).
-5. Preventive Governance & Secretless CI/CD (.azuredevops/pipelines/):
+6. Preventive Governance & Secretless CI/CD (.azuredevops/pipelines/):
 	• Azure Policy initiatives deny public endpoints and local key authentication (local_auth_enabled = false) at resource creation time.
 	• Multi-stage Azure DevOps YAML pipelines authenticate via OIDC Workload Identity Federation (zero stored secrets) and enforce tfsec security scans prior to terraform apply.
 
+
 Repository Structure
-===================
 
 • terraform/modules/governance-policy — Management Group & Azure Policy guardrails
 • terraform/modules/network-security — Hub-Spoke VNets, Private DNS Zones, Firewall UDRs
@@ -61,3 +68,5 @@ Repository Structure
 • terraform/modules/aks-mcp-runtime — Hardened AKS (GPU + KEDA), Workload ID & OpenTelemetry
 • policies/apim-ptu-failover-policy.xml — APIM XML policy for 429 spillover, TPM limits & SSE
 • runtime-hooks/ — Lightweight Python FastMCP server + OpenTelemetry instrumentation
+
+
