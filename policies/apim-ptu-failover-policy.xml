@@ -1,1 +1,47 @@
+<policies>
+    <inbound>
+        <base />
+        <!-- 1. Validate Entra ID JWT Token -->
+        <validate-azure-ad-token tenant-id="{{entra-tenant-id}}" header-name="Authorization" failed-validation-httpcode="401">
+            <audiences>
+                <audience>https://azure.com</audience>
+            </audiences>
+        </validate-azure-ad-token>
 
+        <!-- 2. Enforce Per-Team Token-Per-Minute (TPM) Quota & Chargeback Metrics -->
+        <llm-token-limit counter-key="@(context.Request.Headers.GetValueOrDefault("x-team-id", "default-team"))"
+                         tokens-per-minute="50000"
+                         estimate-prompt-tokens="true"
+                         tokens-consumed-header-name="x-tokens-consumed" />
+
+        <!-- 3. Inline Prompt Injection Guardrail via Azure AI Content Safety -->
+        <llm-content-safety backend-id="content-safety-backend" shield-prompt="true">
+            <categories output-type="FourSeverityLevels">
+                <category name="Hate" threshold="2" />
+                <category name="SelfHarm" threshold="2" />
+                <category name="Sexual" threshold="2" />
+                <category name="Violence" threshold="2" />
+            </categories>
+        </llm-content-safety>
+
+        
+        
+
+        <!-- 5. Route to Priority Backend Pool (Priority 1: Data Zone PTU -> Priority 2: Secondary PayGo) -->
+        <set-backend-service backend-id="aoai-ptu-paygo-pool" />
+    </inbound>
+
+    <backend>
+        <!-- Disable response buffering for low-latency SSE token streaming & retry on 429 -->
+        <retry condition="@(context.Response.StatusCode == 429 || context.Response.StatusCode >= 500)"
+               count="2"
+               interval="1"
+               first-fast-retry="true">
+            <forward-request buffer-request-body="true" buffer-response="false" timeout="180" />
+        </retry>
+    </backend>
+
+    <outbound>
+        <base />
+    </outbound>
+</policies>
