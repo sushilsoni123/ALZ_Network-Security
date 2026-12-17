@@ -43,3 +43,7 @@ resource "azurerm_kubernetes_cluster_node_pool" "ai_gpu_pool" {
 
   node_taints = ["sku=gpu:NoSchedule"]
 }
+
+output "cluster_name" {
+  value = azurerm_kubernetes_cluster.ai_runtime.name
+}
